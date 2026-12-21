@@ -19,9 +19,9 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 <main id="menu">
 <section class="hero"><h1>READY.<br><span>SET. FRAG.</span></h1><p>Быстрый тактический шутер прямо в браузере.<br>Выходи на арену и покажи ботам, кто тут главный.</p></section>
 <div class="menu">
-<button class="primary" onclick="startGame()"><strong>▶ ИГРАТЬ ПРОТИВ БОТОВ</strong><small>Одиночный режим</small></button>
-<button onclick="openOnline()"><strong>◎ ОНЛАЙН ИГРА</strong><small>Создать комнату или войти по коду</small></button>
-<button onclick="showControls()"><strong>⌨ УПРАВЛЕНИЕ</strong><small>Клавиши и правила</small></button>
+<button id="soloBtn" class="primary" onclick="startGame()"><strong>▶ ИГРАТЬ ПРОТИВ БОТОВ</strong><small>Одиночный режим</small></button>
+<button id="onlineBtn" onclick="openOnline()"><strong>◎ ОНЛАЙН ИГРА</strong><small>Создать комнату или войти по коду</small></button>
+<button id="controlsBtn" onclick="showControls()"><strong>⌨ УПРАВЛЕНИЕ</strong><small>Клавиши и правила</small></button>
 </div>
 <div id="onlinePanel" style="display:none;max-width:480px;margin:18px auto;padding:18px;background:#111a24;border:1px solid #263747;border-radius:12px">
 <h2 style="margin:0 0 12px">ОНЛАЙН КОМНАТА</h2>
@@ -100,4 +100,15 @@ if(remotePlayer){ctx.save();ctx.translate(remotePlayer.x,remotePlayer.y);ctx.rot
 window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();keys[k]=true;if(k==='r')reload();if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault()});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 function pos(e){let r=c.getBoundingClientRect();mouse.x=(e.clientX-r.left)*c.width/r.width;mouse.y=(e.clientY-r.top)*c.height/r.height}
 c.addEventListener('mousemove',pos);c.addEventListener('mousedown',e=>{pos(e);mouse.down=true});window.addEventListener('mouseup',()=>mouse.down=false);c.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* Explicit global handlers keep menu controls available on static hosting. */
+window.startGame = startGame;
+window.openOnline = openOnline;
+window.closeOnline = closeOnline;
+window.showControls = showControls;
+window.createOnlineRoom = createOnlineRoom;
+window.joinOnlineRoom = joinOnlineRoom;
+document.getElementById('soloBtn').addEventListener('click', startGame);
+document.getElementById('onlineBtn').addEventListener('click', openOnline);
+document.getElementById('controlsBtn').addEventListener('click', showControls);
 </script></body></html>
