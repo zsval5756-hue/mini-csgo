@@ -20,9 +20,19 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 <section class="hero"><h1>READY.<br><span>SET. FRAG.</span></h1><p>Быстрый тактический шутер прямо в браузере.<br>Выходи на арену и покажи ботам, кто тут главный.</p></section>
 <div class="menu">
 <button class="primary" onclick="startGame()"><strong>▶ ИГРАТЬ ПРОТИВ БОТОВ</strong><small>Одиночный режим</small></button>
-<button onclick="alert('Сетевые комнаты и матчи появятся после подключения онлайн-сервера. Пока доступен бой с ботами!')"><strong>◎ ОНЛАЙН ИГРА</strong><small>Скоро · комнаты и приглашения</small></button>
+<button onclick="openOnline()"><strong>◎ ОНЛАЙН ИГРА</strong><small>Создать комнату или войти по коду</small></button>
 <button onclick="showControls()"><strong>⌨ УПРАВЛЕНИЕ</strong><small>Клавиши и правила</small></button>
-</div><div class="foot">MINI CS:GO · FAN GAME · PLAY IN YOUR BROWSER</div>
+</div>
+<div id="onlinePanel" style="display:none;max-width:480px;margin:18px auto;padding:18px;background:#111a24;border:1px solid #263747;border-radius:12px">
+<h2 style="margin:0 0 12px">ОНЛАЙН КОМНАТА</h2>
+<label style="display:block;color:#91a0ad;margin-bottom:6px">Твой ник</label>
+<input id="nick" maxlength="20" placeholder="Например, SVAL" style="width:100%;padding:12px;border-radius:8px;border:1px solid #344858;background:#091119;color:white;margin-bottom:10px">
+<button class="primary" style="width:100%;margin-bottom:8px" onclick="createOnlineRoom()">＋ СОЗДАТЬ КОМНАТУ</button>
+<div style="display:flex;gap:8px"><input id="roomCode" maxlength="6" placeholder="КОД КОМНАТЫ" style="min-width:0;flex:1;padding:12px;border-radius:8px;border:1px solid #344858;background:#091119;color:white;text-transform:uppercase"><button onclick="joinOnlineRoom()">ВОЙТИ</button></div>
+<p id="onlineStatus" style="color:#91a0ad;font-size:13px;margin:12px 0 0">Создай комнату и отправь другу её код.</p>
+<button onclick="closeOnline()" style="margin-top:12px">← НАЗАД</button>
+</div>
+<div class="foot">MINI CS:GO · FAN GAME · PLAY IN YOUR BROWSER</div>
 </main>
 <section id="game">
 <div class="hud"><button onclick="toMenu()">← МЕНЮ</button><div class="stat">ЗДОРОВЬЕ <span id="hp">100</span></div><div class="stat">БРОНЯ <span id="armor">50</span></div><div class="stat">ПАТРОНЫ <span id="ammo">12 / 60</span></div><div class="stat">ФРАГИ <span id="kills">0</span></div></div>
@@ -30,15 +40,45 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 <div class="hint"><span>WASD — движение · МЫШЬ — прицел/стрельба · R — перезарядка</span><span>Собирай аптечки и броню</span></div>
 </section>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const c=document.getElementById('arena'),ctx=c.getContext('2d');let running=false,keys={},mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,last=0,spawn=0;
+const supabase = window.supabase.createClient('https://gyviuqdluzrkhshiaikv.supabase.co','sb_publishable_GRilg2Je-ipo8lO-wWfaag_tFBpgM11');
+let onlineChannel=null, onlineRoom=null, onlineNick='Игрок', remotePlayer=null, onlineSendTimer=null;
+function openOnline(){document.getElementById('onlinePanel').style.display='block';document.getElementById('onlineStatus').textContent='Создай комнату и отправь другу её код.'}
+function closeOnline(){document.getElementById('onlinePanel').style.display='none'}
+function roomCode(){return Math.random().toString(36).slice(2,8).toUpperCase()}
+async function createOnlineRoom(){
+ onlineNick=(document.getElementById('nick').value.trim()||'Игрок').slice(0,20);
+ const code=roomCode();const {error}=await supabase.from('game_rooms').insert({code,host_name:onlineNick});
+ if(error){document.getElementById('onlineStatus').textContent='Не удалось создать комнату: '+error.message;return}
+ document.getElementById('roomCode').value=code;await connectOnline(code);
+}
+async function joinOnlineRoom(){
+ onlineNick=(document.getElementById('nick').value.trim()||'Игрок').slice(0,20);
+ const code=document.getElementById('roomCode').value.trim().toUpperCase();
+ if(!/^[A-Z0-9]{6}$/.test(code)){document.getElementById('onlineStatus').textContent='Введи шестизначный код комнаты.';return}
+ const {data,error}=await supabase.from('game_rooms').select('code').eq('code',code).gt('expires_at',new Date().toISOString()).maybeSingle();
+ if(error||!data){document.getElementById('onlineStatus').textContent='Комната не найдена или срок её действия истёк.';return}
+ await connectOnline(code);
+}
+async function connectOnline(code){
+ onlineRoom=code;remotePlayer=null;closeOnline();startGame();
+ onlineChannel=supabase.channel('mini-csgo:'+code,{config:{broadcast:{self:false}}});
+ onlineChannel.on('broadcast',{event:'state'},({payload})=>{remotePlayer=payload});
+ onlineChannel.on('broadcast',{event:'shot'},({payload})=>{bullets.push({x:payload.x,y:payload.y,vx:payload.vx,vy:payload.vy,life:1.2,from:'b'})});
+ onlineChannel.subscribe(status=>{if(status==='SUBSCRIBED'){
+  if(onlineSendTimer)clearInterval(onlineSendTimer);
+  onlineSendTimer=setInterval(()=>{if(running&&player)onlineChannel.send({type:'broadcast',event:'state',payload:{x:player.x,y:player.y,angle:player.angle,nick:onlineNick,hp:player.hp}})},60);
+ }});
+}
+document.getElementById('arena'),ctx=c.getContext('2d');let running=false,keys={},mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,last=0,spawn=0;
 function showControls(){alert('WASD — движение (работает и в русской раскладке по расположению клавиш).\nМышь — прицеливание и стрельба.\nR — перезарядка.\nУничтожай ботов и собирай бонусы!')}
-function toMenu(){running=false;document.getElementById('game').style.display='none';document.getElementById('menu').style.display='block'}
+function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel){supabase.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;running=false;document.getElementById('game').style.display='none';document.getElementById('menu').style.display='block'}
 function startGame(){document.getElementById('menu').style.display='none';document.getElementById('game').style.display='block';document.getElementById('over').classList.remove('show');player={x:480,y:300,hp:100,armor:50,angle:0,hit:0};bots=[];bullets=[];drops=[];kills=0;ammo=12;reserve=60;reloading=false;for(let i=0;i<5;i++)spawnBot();running=true;last=performance.now();updateHud();requestAnimationFrame(loop)}
 function spawnBot(){let a=Math.random()*Math.PI*2,r=260+Math.random()*70;bots.push({x:480+Math.cos(a)*r,y:300+Math.sin(a)*r,hp:55,speed:48+Math.random()*22,fire:Math.random()*1.5,hit:0})}
 function updateHud(){document.getElementById('hp').textContent=Math.max(0,Math.ceil(player.hp));document.getElementById('armor').textContent=Math.ceil(player.armor);document.getElementById('ammo').textContent=ammo+' / '+reserve;document.getElementById('kills').textContent=kills}
 function reload(){if(!running||reloading||ammo===12||reserve===0)return;reloading=true;setTimeout(()=>{let n=Math.min(12-ammo,reserve);ammo+=n;reserve-=n;reloading=false;updateHud()},950)}
-function shoot(){if(!running||ammo<=0||reloading)return;ammo--;let a=player.angle+(Math.random()-.5)*.045;bullets.push({x:player.x+Math.cos(a)*20,y:player.y+Math.sin(a)*20,vx:Math.cos(a)*640,vy:Math.sin(a)*640,life:.8,from:'p'});updateHud()}
+function shoot(){if(!running||ammo<=0||reloading)return;ammo--;let a=player.angle+(Math.random()-.5)*.045;let shot={x:player.x+Math.cos(a)*20,y:player.y+Math.sin(a)*20,vx:Math.cos(a)*640,vy:Math.sin(a)*640,life:.8,from:'p'};bullets.push(shot);if(onlineChannel)onlineChannel.send({type:'broadcast',event:'shot',payload:{x:shot.x,y:shot.y,vx:shot.vx,vy:shot.vy}});updateHud()}
 function loop(t){if(!running)return;let dt=Math.min((t-last)/1000,.04);last=t;step(dt);draw();requestAnimationFrame(loop)}
 function step(dt){let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),len=Math.hypot(dx,dy)||1;player.x=Math.max(22,Math.min(938,player.x+dx/len*190*dt));player.y=Math.max(22,Math.min(578,player.y+dy/len*190*dt));player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);
 if(mouse.down){spawn-=dt;if(spawn<=0){shoot();spawn=.16}}
@@ -51,7 +91,7 @@ ctx.fillStyle='#273b3b';ctx.fillRect(130,100,130,80);ctx.fillRect(690,420,140,75
 for(let d of drops){ctx.fillStyle=d.type==='hp'?'#ff6670':'#75baff';ctx.beginPath();ctx.arc(d.x,d.y,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(d.x-5,d.y-1,10,2);if(d.type==='hp')ctx.fillRect(d.x-1,d.y-5,2,10)}
 for(let q of bullets){ctx.fillStyle=q.from==='p'?'#ffe18a':'#ff6570';ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fill()}
 for(let b of bots){ctx.fillStyle='#e65c61';ctx.beginPath();ctx.arc(b.x,b.y,14,0,Math.PI*2);ctx.fill();ctx.fillStyle='#461e27';ctx.fillRect(b.x-17,b.y-24,34,4);ctx.fillStyle='#8ff078';ctx.fillRect(b.x-17,b.y-24,34*Math.max(0,b.hp/55),4)}
-ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.angle);ctx.fillStyle='#c8f169';ctx.fillRect(-7,-11,28,22);ctx.fillStyle='#536c37';ctx.fillRect(10,-4,20,8);ctx.fillStyle='#e9f4d0';ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.restore();if(player.hit>0){ctx.fillStyle='rgba(255,30,40,.16)';ctx.fillRect(0,0,960,600)}}
+if(remotePlayer){ctx.save();ctx.translate(remotePlayer.x,remotePlayer.y);ctx.rotate(remotePlayer.angle||0);ctx.fillStyle='#75baff';ctx.fillRect(-7,-11,28,22);ctx.fillStyle='#d9efff';ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.restore();ctx.fillStyle='#d9efff';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText(remotePlayer.nick||'Игрок',remotePlayer.x,remotePlayer.y-22)}ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.angle);ctx.fillStyle='#c8f169';ctx.fillRect(-7,-11,28,22);ctx.fillStyle='#536c37';ctx.fillRect(10,-4,20,8);ctx.fillStyle='#e9f4d0';ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.restore();if(player.hit>0){ctx.fillStyle='rgba(255,30,40,.16)';ctx.fillRect(0,0,960,600)}}
 window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();keys[k]=true;if(k==='r')reload();if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault()});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 function pos(e){let r=c.getBoundingClientRect();mouse.x=(e.clientX-r.left)*c.width/r.width;mouse.y=(e.clientY-r.top)*c.height/r.height}
 c.addEventListener('mousemove',pos);c.addEventListener('mousedown',e=>{pos(e);mouse.down=true});window.addEventListener('mouseup',()=>mouse.down=false);c.addEventListener('contextmenu',e=>e.preventDefault());
