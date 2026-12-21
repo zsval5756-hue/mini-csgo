@@ -125,7 +125,8 @@ async function connectOnline(code,role){
  onlineChannel=supabaseClient.channel('mini-csgo:'+code,{config:{presence:{key:presenceKey},broadcast:{self:false}}});
  onlineChannel
   .on('presence',{event:'sync'},updateLobbyPlayers)
-   .on('broadcast',{event:'match_start'},({payload})=>{if(!running){gameMode=payload?.mode||'coop';mapSeed=Number(payload?.seed)||1;beginMatch()}})
+    .on('broadcast',{event:'match_start'},({payload})=>{if(!running){gameMode=payload?.mode||'coop';mapSeed=Number(payload?.seed)||1;beginMatch()}})
+  .on('broadcast',{event:'match_end'},({payload})=>{if(onlineRole==='guest'&&running)endRound(!payload?.hostWon)})
   .on('broadcast',{event:'state'},({payload})=>{if(onlineRole==='guest'){worldSnapshot=payload;remotePlayer=payload.host||null}})
    .on('broadcast',{event:'player'},({payload})=>{if(onlineRole==='host'){const prev=remotePlayer||{};remotePlayer={...payload,hp:prev.hp??payload.hp??100,armor:prev.armor??payload.armor??50}}})
    .on('broadcast',{event:'shot'},({payload})=>{if(onlineRole==='host')bullets.push({x:payload.x,y:payload.y,vx:payload.vx,vy:payload.vy,life:1.2,from:gameMode==='duel'?'guest':'p'})})
@@ -143,14 +144,14 @@ async function connectOnline(code,role){
    }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){lobbyStatus('Не удалось подключиться к онлайн-лобби. Попробуй снова.')}
   });
 }
-async function startOnlineMatch(){
+function startOnlineMatch(){
  if(onlineRole!=='host'||!onlineChannel)return;
  const players=Object.values(onlineChannel.presenceState()).flat();
  if(players.length<2){lobbyStatus('Сначала дождись подключения друга.');return}
  gameMode=document.getElementById('gameModeSelect').value;
  mapSeed=Math.floor(Math.random()*2147483000)+1;
  lobbyStatus('Запускаем матч…');
- await onlineChannel.send({type:'broadcast',event:'match_start',payload:{started:true,by:onlineNick,mode:gameMode,seed:mapSeed}});
+ onlineChannel.send({type:'broadcast',event:'match_start',payload:{started:true,by:onlineNick,mode:gameMode,seed:mapSeed}});
  beginMatch();
 }
 function copyRoomCode(){if(onlineRoom)navigator.clipboard?.writeText(onlineRoom).then(()=>lobbyStatus('Код скопирован!')).catch(()=>lobbyStatus('Твой код: '+onlineRoom))}
@@ -270,6 +271,7 @@ function step(dt){
  if(player.hp<=0)endRound(false);else if(gameMode==='duel'&&onlineRole==='host'&&remotePlayer&&remotePlayer.hp<=0)endRound(true);
  updateHud()
 }
+function endRound(won){if(!running)return;if(onlineRole==='host'&&onlineChannel)onlineChannel.send({type:'broadcast',event:'match_end',payload:{hostWon:won}});running=false;document.exitPointerLock?.();document.getElementById('overTitle').textContent=won?'ПОБЕДА':'ТЫ УБИТ';document.getElementById('overText').textContent=won?'Противник повержен.':'Раунд окончен. Попробуешь ещё раз?';document.getElementById('over').classList.add('show')}
 function draw(){
  if(!player)return;
  if(!wallsBuilt3){for(const w of walls){const mat=new THREE.MeshStandardMaterial({color:w.kind===0?0x526b65:w.kind===1?0x786a54:0x4c5d72,roughness:.82});const m=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.height3d||58,w.h),mat);m.position.set(w.x+w.w/2,(w.height3d||58)/2,w.y+w.h/2);m.castShadow=true;m.receiveShadow=true;scene3.add(m);wallMeshes3.push(m)}wallsBuilt3=true}
@@ -282,7 +284,7 @@ function draw(){
  bots.forEach((b,i)=>{if(!botModels3[i])botModels3[i]=makeActor3(0xe65c61,'БОТ');setActor3(botModels3[i],b,'БОТ');const bar=botModels3[i].children[0];bar.scale.y=Math.max(.15,b.hp/55)});
  while(bulletModels3.length<bullets.length){const m=new THREE.Mesh(new THREE.SphereGeometry(4,8,8),new THREE.MeshBasicMaterial({color:0xffdf8a}));scene3.add(m);bulletModels3.push(m)}
  while(bulletModels3.length>bullets.length){scene3.remove(bulletModels3.pop())}
- bullets.forEach((q,i)=>{const m=bulletModels3[i];m.position.set(q.x,20,q.y);m.material.color.setHex(q.from==='p'?0xffdf8a:0xff6570)});
+ bullets.forEach((q,i)=>{const m=bulletModels3[i];m.position.set(q.x,35,q.y);m.material.color.setHex(q.from==='p'?0xffdf8a:0xff6570)});
  while(dropModels3.length<drops.length)dropModels3.push(makePickup3(drops[dropModels3.length]?.type||'ammo'));
  while(dropModels3.length>drops.length){const m=dropModels3.pop();scene3.remove(m);m.geometry.dispose();m.material.dispose()}
  drops.forEach((d,i)=>{const m=dropModels3[i];m.position.set(d.x,10+Math.sin(performance.now()/250+i)*2,d.y);m.rotation.y=performance.now()/700});
