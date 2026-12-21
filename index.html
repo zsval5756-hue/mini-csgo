@@ -62,7 +62,7 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 <section id="game">
 <div class="hud"><button onclick="toMenu()">← МЕНЮ</button><button id="soundBtn" onclick="toggleSound()">ЗВУК: ВКЛ</button><div class="stat">ЗДОРОВЬЕ <span id="hp">100</span></div><div class="stat">БРОНЯ <span id="armor">50</span></div><div class="stat">ПАТРОНЫ <span id="ammo">12 / 60</span></div><div class="stat">ФРАГИ <span id="kills">0</span></div></div>
 <div class="gamebox"><div id="arena3d"><div id="fpsCrosshair">+</div></div><canvas id="arena" width="960" height="600"></canvas><div class="overlay" id="over"><section><h2 id="overTitle">Раунд окончен</h2><p id="overText"></p><button class="primary" onclick="restartMatch()">ЕЩЁ РАЗ</button> <button onclick="toMenu()">В МЕНЮ</button></section></div></div>
-<div class="hint"><span>WASD — движение · МЫШЬ — прицел/стрельба · R — перезарядка</span><span>Собирай аптечки и броню</span></div>
+<div class="hint"><span>WASD — движение · МЫШЬ — обзор и стрельба · R — перезарядка · ESC — курсор</span><span>Собирай аптечки и броню</span></div>
 </section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
@@ -163,7 +163,12 @@ async function leaveLobby(){
 const c=document.getElementById('arena'),ctx=c.getContext('2d');
 const threeRoot=document.getElementById('arena3d');
 const scene3=new THREE.Scene();scene3.background=new THREE.Color(0x101a22);scene3.fog=new THREE.Fog(0x101a22,850,1550);
-const camera3=new THREE.PerspectiveCamera(48,960/600,1,2200);camera3.position.set(480,690,850);camera3.lookAt(480,0,300);
+const camera3=new THREE.PerspectiveCamera(78,960/540,.1,2200);camera3.position.set(480,45,300);camera3.lookAt(481,45,300);scene3.add(camera3);
+const weapon3=new THREE.Group();
+const weaponBody3=new THREE.Mesh(new THREE.BoxGeometry(.20,.15,.62),new THREE.MeshStandardMaterial({color:0x27323a,metalness:.65,roughness:.32}));weapon3.add(weaponBody3);
+const weaponGrip3=new THREE.Mesh(new THREE.BoxGeometry(.13,.25,.16),new THREE.MeshStandardMaterial({color:0x171d22,roughness:.8}));weaponGrip3.position.set(0,-.17,.08);weapon3.add(weaponGrip3);
+const weaponSight3=new THREE.Mesh(new THREE.BoxGeometry(.06,.08,.08),new THREE.MeshStandardMaterial({color:0x090d10,metalness:.5}));weaponSight3.position.set(0,.1,-.12);weapon3.add(weaponSight3);
+weapon3.position.set(.34,-.29,-.62);camera3.add(weapon3);
 const renderer3=new THREE.WebGLRenderer({antialias:true});renderer3.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer3.setSize(960,600);renderer3.shadowMap.enabled=true;renderer3.shadowMap.type=THREE.PCFSoftShadowMap;threeRoot.appendChild(renderer3.domElement);
 scene3.add(new THREE.HemisphereLight(0xc9e7ff,0x26301f,2.1));const sun3=new THREE.DirectionalLight(0xffffff,2.4);sun3.position.set(250,650,250);sun3.castShadow=true;scene3.add(sun3);
 const floor3=new THREE.Mesh(new THREE.PlaneGeometry(960,600),new THREE.MeshStandardMaterial({color:0x26363a,roughness:.92}));floor3.rotation.x=-Math.PI/2;floor3.position.set(480,-1,300);floor3.receiveShadow=true;scene3.add(floor3);
@@ -175,9 +180,9 @@ function makeActor3(color,nick){const g=new THREE.Group();const mat=new THREE.Me
 function setActor3(g,a,nick){if(!g)return;g.visible=!!a;if(!a)return;g.position.set(a.x,0,a.y);g.rotation.y=-(a.angle||0);if(nick&&g.userData.nick!==nick){const old=g.children.find(o=>o.isSprite);if(old){g.remove(old);old.material.map.dispose();old.material.dispose()}const sp=makeNameSprite3(nick);sp.position.y=64;g.add(sp);g.userData.nick=nick}}
 function makePickup3(type){const color=type==='hp'?0xff5868:type==='armor'?0x65b9ff:0xf2c85b;const mesh=new THREE.Mesh(new THREE.BoxGeometry(15,15,15),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.18,metalness:.2,roughness:.35}));mesh.castShadow=true;scene3.add(mesh);return mesh}
 let playerModel3=makeActor3(0xc8f169,'');let remoteModel3=makeActor3(0x65b9ff,'');remoteModel3.visible=false;let botModels3=[],bulletModels3=[],dropModels3=[];
-const resize3=()=>{const w=threeRoot.clientWidth||960;const h=w*600/960;renderer3.setSize(w,h,false);camera3.aspect=w/h;camera3.updateProjectionMatrix()};new ResizeObserver(resize3).observe(threeRoot);resize3();
+const resize3=()=>{const w=threeRoot.clientWidth||960;const h=w*9/16;renderer3.setSize(w,h,false);camera3.aspect=w/h;camera3.updateProjectionMatrix()};new ResizeObserver(resize3).observe(threeRoot);resize3();
 let audioCtx=null,soundEnabled=true;function initAudio(){if(!soundEnabled)return;try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume()}catch(e){}}function toggleSound(){soundEnabled=!soundEnabled;document.getElementById('soundBtn').textContent='ЗВУК: '+(soundEnabled?'ВКЛ':'ВЫКЛ');if(soundEnabled)initAudio()}function playSound(kind){if(!soundEnabled)return;initAudio();if(!audioCtx)return;const now=audioCtx.currentTime;const presets={shot:[190,0.055,'square',0.045],enemy:[115,0.09,'sawtooth',0.025],hit:[330,0.07,'triangle',0.045],death:[95,0.22,'sawtooth',0.055],hurt:[75,0.18,'square',0.06],pickup:[660,0.13,'sine',0.045],reload:[420,0.16,'sine',0.035],ready:[820,0.12,'sine',0.04]};const p=presets[kind]||presets.hit;try{const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=p[2];o.frequency.setValueAtTime(p[0],now);if(kind==='death'||kind==='hurt'||kind==='enemy')o.frequency.exponentialRampToValueAtTime(Math.max(35,p[0]*0.48),now+p[1]);g.gain.setValueAtTime(p[3],now);g.gain.exponentialRampToValueAtTime(0.001,now+p[1]);o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+p[1])}catch(e){}}let running=false,keys={},pickupClock=15,mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,reloadUntil=0,last=0,spawn=0;
-function showControls(){alert('WASD — движение (работает и в русской раскладке по расположению клавиш).\nМышь — прицеливание и стрельба.\nR — перезарядка.\nУничтожай ботов и собирай бонусы!')}
+function showControls(){alert('WASD — движение (работает в любой раскладке).\nМышь — осмотр и прицеливание от первого лица, зажми ЛКМ для стрельбы.\nR — перезарядка.\nESC — освободить курсор.')}
 function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel&&supabaseClient){supabaseClient.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;worldSnapshot=null;running=false;document.exitPointerLock?.();document.getElementById('game').style.display='none';document.getElementById('lobby').style.display='none';document.getElementById('menu').style.display='block'}
 function beginMatch(){
  initAudio();document.exitPointerLock?.();document.getElementById('lobby').style.display='none';document.getElementById('menu').style.display='none';document.getElementById('game').style.display='block';document.getElementById('over').classList.remove('show');
@@ -195,7 +200,7 @@ function spawnBot(){const radius=15;let spot=null;for(let attempt=0;attempt<180;
 function spawnMapPickup(type){let spot=null;for(let i=0;i<240;i++){const x=28+Math.random()*904,y=28+Math.random()*544;if(circleHitsWall(x,y,15))continue;if(drops.some(d=>Math.hypot(x-d.x,y-d.y)<35))continue;if(player&&Math.hypot(x-player.x,y-player.y)<65)continue;spot={x,y};break}if(spot)drops.push({x:spot.x,y:spot.y,type,mapSpawn:true})}
 function updateHud(){document.getElementById('hp').textContent=Math.max(0,Math.ceil(player.hp));document.getElementById('armor').textContent=Math.ceil(player.armor);document.getElementById('ammo').textContent=ammo+' / '+reserve+(reloading?' · перезарядка':'');document.getElementById('kills').textContent=kills}
 function reload(){if(!running||reloading||ammo>=12||reserve<=0)return;reloading=true;reloadUntil=performance.now()+1000;playSound('reload');updateHud()}
-function shoot(){if(!running||ammo<=0||reloading)return;ammo--;playSound('shot');let a=player.angle+(Math.random()-.5)*.045;let shot={x:player.x+Math.cos(a)*20,y:player.y+Math.sin(a)*20,vx:Math.cos(a)*640,vy:Math.sin(a)*640,life:.8,from:'p'};if(onlineRole==='guest'){if(onlineChannel)onlineChannel.send({type:'broadcast',event:'shot',payload:{x:shot.x,y:shot.y,vx:shot.vx,vy:shot.vy}})}else bullets.push(shot);updateHud();if(ammo===0)reload()}
+function shoot(){if(!running||ammo<=0||reloading)return;ammo--;playSound('shot');const a=player.angle+(Math.random()-.5)*.018;const shot={x:player.x+Math.cos(a)*18,y:player.y+Math.sin(a)*18,vx:Math.cos(a)*640,vy:Math.sin(a)*640,life:1.25,from:onlineRole==='host'&&gameMode==='duel'?'host':onlineRole==='guest'&&gameMode==='duel'?'guest':'p'};if(onlineRole==='guest'){if(onlineChannel)onlineChannel.send({type:'broadcast',event:'shot',payload:{x:shot.x,y:shot.y,vx:shot.vx,vy:shot.vy}})}else bullets.push(shot);updateHud();if(ammo===0)reload()}
 function loop(t){if(!running)return;let dt=Math.min((t-last)/1000,.04);last=t;step(dt);draw();requestAnimationFrame(loop)}
 let walls=[];
 function seededRandom(seed){let state=seed>>>0;return()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
@@ -218,17 +223,61 @@ function generateMap(seed){
 }
 function circleHitsWall(x,y,r){return walls.some(w=>{let px=Math.max(w.x,Math.min(x,w.x+w.w)),py=Math.max(w.y,Math.min(y,w.y+w.h));return (x-px)**2+(y-py)**2<r*r})}
 function moveActor(actor,dx,dy,r){let nx=Math.max(r,Math.min(960-r,actor.x+dx));if(!circleHitsWall(nx,actor.y,r))actor.x=nx;let ny=Math.max(r,Math.min(600-r,actor.y+dy));if(!circleHitsWall(actor.x,ny,r))actor.y=ny}
-function step(dt){if(reloading&&performance.now()>=reloadUntil){const loaded=Math.min(12-ammo,reserve);ammo+=loaded;reserve-=loaded;reloading=false;reloadUntil=0;playSound('ready');updateHud()}if(ammo<=0&&!reloading&&reserve>0)reload();if(onlineRole!=='guest'){pickupClock-=dt;if(pickupClock<=0){spawnMapPickup('hp');spawnMapPickup('armor');pickupClock=15}}if(onlineRole==='guest'&&worldSnapshot){bots=worldSnapshot.bots||[];bullets=worldSnapshot.bullets||[];drops=worldSnapshot.drops||[];kills=worldSnapshot.kills||0;ammo=worldSnapshot.guestAmmo??ammo;reserve=worldSnapshot.guestReserve??reserve;let dxg=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dyg=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),lg=Math.hypot(dxg,dyg)||1;moveActor(player,dxg/lg*190*dt,dyg/lg*190*dt,13);player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);player.hp=Math.min(100,player.hp+dt);updateHud();return}let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),len=Math.hypot(dx,dy)||1;moveActor(player,dx/len*190*dt,dy/len*190*dt,13);player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);
-if(mouse.down){spawn-=dt;if(spawn<=0){if(ammo<=0)reload();else shoot();spawn=.16}}
-for(let b of bots){let a=Math.atan2(player.y-b.y,player.x-b.x),d=Math.hypot(player.x-b.x,player.y-b.y);if(d>145)moveActor(b,Math.cos(a)*b.speed*dt,Math.sin(a)*b.speed*dt,14);b.fire-=dt;if(d<440&&b.fire<=0){playSound('enemy');let q=a+(Math.random()-.5)*.22;bullets.push({x:b.x,y:b.y,vx:Math.cos(q)*300,vy:Math.sin(q)*300,life:1.7,from:'b'});b.fire=1.1+Math.random()*1.1}}
-for(let q of bullets){q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt;if(circleHitsWall(q.x,q.y,3))q.life=0;if(q.from==='p'&&q.life>0){for(let b of bots)if(b.hp>0&&Math.hypot(q.x-b.x,q.y-b.y)<17){b.hp-=28;q.life=0;b.hit=.12;playSound(b.hp<=0?'death':'hit');if(b.hp<=0){kills++;const roll=Math.random();if(roll<.38)drops.push({x:b.x,y:b.y,type:'ammo'});else if(roll<.68)drops.push({x:b.x,y:b.y,type:Math.random()<.5?'hp':'armor'})}}}else if(q.from==='b'&&q.life>0&&Math.hypot(q.x-player.x,q.y-player.y)<16){q.life=0;let dmg=12;if(player.armor>0){let block=Math.min(player.armor,dmg*.6);player.armor-=block;dmg-=block}player.hp-=dmg;player.hit=.12;playSound('hurt')}}
-bullets=bullets.filter(q=>q.life>0&&q.x>0&&q.x<960&&q.y>0&&q.y<600);bots=bots.filter(b=>b.hp>0);if(bots.length<5&&Math.random()<dt*.55)spawnBot();
-for(let d of drops)if(Math.hypot(d.x-player.x,d.y-player.y)<25){if(d.type==='hp')player.hp=Math.min(100,player.hp+25);else if(d.type==='armor')player.armor=Math.min(100,player.armor+25);else reserve=Math.min(180,reserve+24);playSound('pickup');d.taken=true;updateHud()}drops=drops.filter(d=>!d.taken);player.hp=Math.min(100,player.hp+dt);player.hit=Math.max(0,player.hit-dt);if(player.hp<=0){running=false;document.getElementById('overTitle').textContent='ТЫ УБИТ';document.getElementById('overText').textContent='Фрагов: '+kills+'. Попробуешь ещё раз?';document.getElementById('over').classList.add('show')}updateHud()}
+function step(dt){
+ if(reloading&&performance.now()>=reloadUntil){const loaded=Math.min(12-ammo,reserve);ammo+=loaded;reserve-=loaded;reloading=false;reloadUntil=0;playSound('ready');updateHud()}
+ if(ammo<=0&&!reloading&&reserve>0)reload();
+ if(onlineRole==='guest'&&worldSnapshot){
+  bots=worldSnapshot.bots||[];bullets=worldSnapshot.bullets||[];drops=worldSnapshot.drops||[];kills=worldSnapshot.kills||0;
+  if(worldSnapshot.guest){player.hp=worldSnapshot.guest.hp??player.hp;player.armor=worldSnapshot.guest.armor??player.armor;ammo=worldSnapshot.guest.ammo??ammo;reserve=worldSnapshot.guest.reserve??reserve}
+  if(worldSnapshot.host&&worldSnapshot.host.hp<=0){endRound(true);return}
+  const f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),st=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),ca=Math.cos(player.angle),sa=Math.sin(player.angle);
+  moveActor(player,(ca*f-sa*st)*190*dt,(sa*f+ca*st)*190*dt,13);
+  if(mouse.down){spawn-=dt;if(spawn<=0){if(ammo<=0)reload();else shoot();spawn=.16}}
+  updateHud();return
+ }
+ pickupClock-=dt;if(pickupClock<=0){spawnMapPickup('hp');spawnMapPickup('armor');pickupClock=15}
+ const f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),st=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),ca=Math.cos(player.angle),sa=Math.sin(player.angle);
+ moveActor(player,(ca*f-sa*st)*190*dt,(sa*f+ca*st)*190*dt,13);
+ if(mouse.down){spawn-=dt;if(spawn<=0){if(ammo<=0)reload();else shoot();spawn=.16}}
+ for(const b of bots){
+  const target=remotePlayer&&remotePlayer.hp>0&&Math.hypot(remotePlayer.x-b.x,remotePlayer.y-b.y)<Math.hypot(player.x-b.x,player.y-b.y)?remotePlayer:player;
+  const a=Math.atan2(target.y-b.y,target.x-b.x),d=Math.hypot(target.x-b.x,target.y-b.y);
+  if(d>145)moveActor(b,Math.cos(a)*b.speed*dt,Math.sin(a)*b.speed*dt,14);
+  b.fire-=dt;if(d<440&&b.fire<=0){playSound('enemy');const q=a+(Math.random()-.5)*.22;bullets.push({x:b.x,y:b.y,vx:Math.cos(q)*300,vy:Math.sin(q)*300,life:1.7,from:'b'});b.fire=1.1+Math.random()*1.1}
+ }
+ for(const q of bullets){
+  q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt;if(circleHitsWall(q.x,q.y,3))q.life=0;
+  if(q.life>0&&(q.from==='p'||q.from==='guest')&&gameMode!=='duel'){
+   for(const b of bots)if(b.hp>0&&Math.hypot(q.x-b.x,q.y-b.y)<17){b.hp-=28;q.life=0;b.hit=.12;playSound(b.hp<=0?'death':'hit');if(b.hp<=0){kills++;const roll=Math.random();if(roll<.38)drops.push({x:b.x,y:b.y,type:'ammo'});else if(roll<.68)drops.push({x:b.x,y:b.y,type:Math.random()<.5?'hp':'armor'})}break}
+  }else if(q.life>0&&q.from==='b'){
+   const hitGuest=remotePlayer&&Math.hypot(q.x-remotePlayer.x,q.y-remotePlayer.y)<16,hitHost=Math.hypot(q.x-player.x,q.y-player.y)<16;
+   if(hitGuest||hitHost){q.life=0;const victim=hitGuest&&!hitHost?remotePlayer:player;let dmg=12;if(victim.armor>0){const block=Math.min(victim.armor,dmg*.6);victim.armor-=block;dmg-=block}victim.hp-=dmg;if(victim===player)player.hit=.12;playSound('hurt')}
+  }else if(q.life>0&&gameMode==='duel'&&onlineRole==='host'&&q.from==='guest'&&Math.hypot(q.x-player.x,q.y-player.y)<18){
+   q.life=0;let dmg=18;if(player.armor>0){const block=Math.min(player.armor,dmg*.5);player.armor-=block;dmg-=block}player.hp-=dmg;player.hit=.12;playSound('hurt')
+  }else if(q.life>0&&gameMode==='duel'&&onlineRole==='host'&&q.from==='host'&&remotePlayer&&Math.hypot(q.x-remotePlayer.x,q.y-remotePlayer.y)<18){
+   q.life=0;let dmg=18;if(remotePlayer.armor>0){const block=Math.min(remotePlayer.armor,dmg*.5);remotePlayer.armor-=block;dmg-=block}remotePlayer.hp-=dmg;playSound('hurt')
+  }
+ }
+ bullets=bullets.filter(q=>q.life>0&&q.x>0&&q.x<960&&q.y>0&&q.y<600);
+ bots=bots.filter(b=>b.hp>0);if(gameMode!=='duel'&&bots.length<5&&Math.random()<dt*.55)spawnBot();
+ for(const d of drops){
+  if(Math.hypot(d.x-player.x,d.y-player.y)<25){if(d.type==='hp')player.hp=Math.min(100,player.hp+25);else if(d.type==='armor')player.armor=Math.min(100,player.armor+25);else reserve=Math.min(180,reserve+24);playSound('pickup');d.taken=true}
+  else if(remotePlayer&&Math.hypot(d.x-remotePlayer.x,d.y-remotePlayer.y)<25){if(d.type==='hp')remotePlayer.hp=Math.min(100,remotePlayer.hp+25);else if(d.type==='armor')remotePlayer.armor=Math.min(100,remotePlayer.armor+25);else remotePlayer.reserve=Math.min(180,(remotePlayer.reserve||60)+24);playSound('pickup');d.taken=true}
+ }
+ drops=drops.filter(d=>!d.taken);
+ player.hp=Math.min(100,player.hp+dt);if(remotePlayer&&remotePlayer.hp>0)remotePlayer.hp=Math.min(100,remotePlayer.hp+dt);
+ player.hit=Math.max(0,player.hit-dt);
+ if(player.hp<=0)endRound(false);else if(gameMode==='duel'&&onlineRole==='host'&&remotePlayer&&remotePlayer.hp<=0)endRound(true);
+ updateHud()
+}
 function draw(){
  if(!player)return;
- if(!wallsBuilt3){for(const w of walls){const m=new THREE.Mesh(wallGeo3,wallMat3);m.position.set(w.x+w.w/2,w.h/2,w.y+w.h/2);m.scale.set(w.w,w.h,w.h===55?55:w.h);m.castShadow=true;m.receiveShadow=true;scene3.add(m);wallMeshes3.push(m)}wallsBuilt3=true}
- setActor3(playerModel3,player,onlineRoom?onlineNick:'');
+ if(!wallsBuilt3){for(const w of walls){const mat=new THREE.MeshStandardMaterial({color:w.kind===0?0x526b65:w.kind===1?0x786a54:0x4c5d72,roughness:.82});const m=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.height3d||58,w.h),mat);m.position.set(w.x+w.w/2,(w.height3d||58)/2,w.y+w.h/2);m.castShadow=true;m.receiveShadow=true;scene3.add(m);wallMeshes3.push(m)}wallsBuilt3=true}
+ setActor3(playerModel3,null,'');
  setActor3(remoteModel3,remotePlayer,remotePlayer?.nick||'');
+ camera3.position.set(player.x,45,player.y);
+ camera3.lookAt(player.x+Math.cos(player.angle)*120,45,player.y+Math.sin(player.angle)*120);
+ weapon3.visible=true;
  while(botModels3.length>bots.length){const old=botModels3.pop();scene3.remove(old);old.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}})}
  bots.forEach((b,i)=>{if(!botModels3[i])botModels3[i]=makeActor3(0xe65c61,'БОТ');setActor3(botModels3[i],b,'БОТ');const bar=botModels3[i].children[0];bar.scale.y=Math.max(.15,b.hp/55)});
  while(bulletModels3.length<bullets.length){const m=new THREE.Mesh(new THREE.SphereGeometry(4,8,8),new THREE.MeshBasicMaterial({color:0xffdf8a}));scene3.add(m);bulletModels3.push(m)}
@@ -240,8 +289,11 @@ function draw(){
  renderer3.render(scene3,camera3)
 }
 function movementKey(e){const byCode={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',ArrowUp:'arrowup',ArrowDown:'arrowdown',ArrowLeft:'arrowleft',ArrowRight:'arrowright'};return byCode[e.code]||e.key.toLowerCase()}window.addEventListener('keydown',e=>{const k=movementKey(e);keys[k]=true;if(e.code==='KeyR'||k==='r')reload();if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault()});window.addEventListener('keyup',e=>{keys[movementKey(e)]=false});
-function pos(e){const rect=renderer3.domElement.getBoundingClientRect();mouseNdc3.x=((e.clientX-rect.left)/rect.width)*2-1;mouseNdc3.y=-((e.clientY-rect.top)/rect.height)*2+1;raycaster3.setFromCamera(mouseNdc3,camera3);if(raycaster3.ray.intersectPlane(groundPlane3,groundPoint3)){mouse.x=Math.max(0,Math.min(960,groundPoint3.x));mouse.y=Math.max(0,Math.min(600,groundPoint3.z))}}
-renderer3.domElement.addEventListener('mousemove',pos);renderer3.domElement.addEventListener('mousedown',e=>{pos(e);mouse.down=true});window.addEventListener('mouseup',()=>mouse.down=false);renderer3.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+renderer3.domElement.addEventListener('click',()=>{if(running&&document.pointerLockElement!==renderer3.domElement)renderer3.domElement.requestPointerLock?.()});
+renderer3.domElement.addEventListener('mousemove',e=>{if(running&&document.pointerLockElement===renderer3.domElement&&player)player.angle+=e.movementX*.0024});
+renderer3.domElement.addEventListener('mousedown',()=>{if(running){mouse.down=true;if(document.pointerLockElement!==renderer3.domElement)renderer3.domElement.requestPointerLock?.()}});
+window.addEventListener('mouseup',()=>mouse.down=false);
+renderer3.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* Explicit global handlers keep menu controls available on static hosting. */
 window.startGame = startGame;
