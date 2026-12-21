@@ -4,8 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MINI CS:GO</title>
 <style>
-#arena3d{width:100%;aspect-ratio:8/5;background:#0d151c}
+#arena3d{width:100%;aspect-ratio:16/9;background:#0d151c;position:relative;cursor:crosshair}
 #arena3d canvas{display:block;width:100%!important;height:100%!important}
+#fpsCrosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#eaffdc;text-shadow:0 1px 5px #000;font:24px/1 monospace;pointer-events:none}
+#modePanel{display:none;margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:9px}
+#gameModeSelect{width:100%;margin-top:8px;padding:12px;border-radius:8px;border:1px solid var(--line);background:#091119;color:white}
 #lobby{display:none;max-width:560px;margin:10px auto 40px;padding:24px;background:#111a24;border:1px solid #263747;border-radius:14px}
 #lobby h2{margin:0 0 8px;font-size:28px}
 .lobby-code{font-size:32px;letter-spacing:8px;color:var(--lime);font-weight:900;margin:12px 0}
@@ -46,6 +49,7 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 </main>
 <section id="lobby">
   <h2>ЛОББИ ОЖИДАНИЯ</h2>
+  <div id="modePanel"><label for="gameModeSelect">РЕЖИМ МАТЧА</label><select id="gameModeSelect"><option value="coop">2 игрока против ботов</option><option value="duel">1 на 1 — дуэль</option></select><p style="color:var(--muted);font-size:12px;margin:8px 0 0">Режим выбирает создатель лобби.</p></div>
   <p style="color:var(--muted);margin:0">Отправь другу код комнаты. Матч начнётся только после команды создателя.</p>
   <div class="lobby-code" id="lobbyCode">----</div>
   <button onclick="copyRoomCode()">КОПИРОВАТЬ КОД</button>
@@ -57,15 +61,16 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 </section>
 <section id="game">
 <div class="hud"><button onclick="toMenu()">← МЕНЮ</button><button id="soundBtn" onclick="toggleSound()">ЗВУК: ВКЛ</button><div class="stat">ЗДОРОВЬЕ <span id="hp">100</span></div><div class="stat">БРОНЯ <span id="armor">50</span></div><div class="stat">ПАТРОНЫ <span id="ammo">12 / 60</span></div><div class="stat">ФРАГИ <span id="kills">0</span></div></div>
-<div class="gamebox"><div id="arena3d"></div><canvas id="arena" width="960" height="600"></canvas><div class="overlay" id="over"><section><h2 id="overTitle">Раунд окончен</h2><p id="overText"></p><button class="primary" onclick="restartMatch()">ЕЩЁ РАЗ</button> <button onclick="toMenu()">В МЕНЮ</button></section></div></div>
+<div class="gamebox"><div id="arena3d"><div id="fpsCrosshair">+</div></div><canvas id="arena" width="960" height="600"></canvas><div class="overlay" id="over"><section><h2 id="overTitle">Раунд окончен</h2><p id="overText"></p><button class="primary" onclick="restartMatch()">ЕЩЁ РАЗ</button> <button onclick="toMenu()">В МЕНЮ</button></section></div></div>
 <div class="hint"><span>WASD — движение · МЫШЬ — прицел/стрельба · R — перезарядка</span><span>Собирай аптечки и броню</span></div>
 </section>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const supabaseClient = window.supabase?.createClient ? window.supabase.createClient('https://gyviuqdluzrkhshiaikv.supabase.co','sb_publishable_GRilg2Je-ipo8lO-wWfaag_tFBpgM11') : null;
 let onlineChannel=null, onlineRoom=null, onlineNick='Игрок', remotePlayer=null, onlineSendTimer=null, onlineRole='solo', worldSnapshot=null;
+let gameMode='solo',mapSeed=0;
 function openOnline(){document.getElementById('onlinePanel').style.display='block';document.getElementById('onlineStatus').textContent='Создай комнату и отправь другу её код.'}
 function closeOnline(){document.getElementById('onlinePanel').style.display='none'}
 function roomCode(){return String(Math.floor(1+Math.random()*9999)).padStart(4,'0')}
@@ -81,7 +86,9 @@ function updateLobbyPlayers(){
  if(!players.length){const li=document.createElement('li');li.textContent='Подключаем игроков…';ul.appendChild(li)}
  const count=players.length;
  lobbyStatus(count>=2?'Оба игрока в комнате. Создатель может начинать.':'Ожидание друга…');
- document.getElementById('startMatchBtn').style.display=onlineRole==='host'?'block':'none';
+ document.getElementById('modePanel').style.display=onlineRole==='host'?'block':'none';
+ document.getElementById('gameModeSelect').disabled=onlineRole!=='host';
+ document.getElementById('startMatchBtn').style.display=onlineRole==='host'&&count>=2?'block':'none';
 }
 function openOnline(){document.getElementById('onlinePanel').style.display='block';document.getElementById('onlineStatus').textContent='Создай лобби и отправь другу код.'}
 function closeOnline(){document.getElementById('onlinePanel').style.display='none'}
@@ -111,16 +118,17 @@ async function connectOnline(code,role){
  document.getElementById('game').style.display='none';document.getElementById('lobby').style.display='block';
  document.getElementById('lobbyCode').textContent=code;
  document.getElementById('startMatchBtn').style.display='none';
+ document.getElementById('modePanel').style.display=role==='host'?'block':'none';
  document.getElementById('lobbyPlayers').innerHTML='<li>Подключаемся к лобби…</li>';
  lobbyStatus('Подключение к комнате…');
  const presenceKey='p-'+Math.random().toString(36).slice(2)+Date.now().toString(36);
  onlineChannel=supabaseClient.channel('mini-csgo:'+code,{config:{presence:{key:presenceKey},broadcast:{self:false}}});
  onlineChannel
   .on('presence',{event:'sync'},updateLobbyPlayers)
-  .on('broadcast',{event:'match_start'},()=>{if(!running)beginMatch()})
+   .on('broadcast',{event:'match_start'},({payload})=>{if(!running){gameMode=payload?.mode||'coop';mapSeed=Number(payload?.seed)||1;beginMatch()}})
   .on('broadcast',{event:'state'},({payload})=>{if(onlineRole==='guest'){worldSnapshot=payload;remotePlayer=payload.host||null}})
-  .on('broadcast',{event:'player'},({payload})=>{if(onlineRole==='host')remotePlayer=payload})
-  .on('broadcast',{event:'shot'},({payload})=>{if(onlineRole==='host')bullets.push({x:payload.x,y:payload.y,vx:payload.vx,vy:payload.vy,life:1.2,from:'p'})})
+   .on('broadcast',{event:'player'},({payload})=>{if(onlineRole==='host'){const prev=remotePlayer||{};remotePlayer={...payload,hp:prev.hp??payload.hp??100,armor:prev.armor??payload.armor??50}}})
+   .on('broadcast',{event:'shot'},({payload})=>{if(onlineRole==='host')bullets.push({x:payload.x,y:payload.y,vx:payload.vx,vy:payload.vy,life:1.2,from:gameMode==='duel'?'guest':'p'})})
   .subscribe(async status=>{
    if(status==='SUBSCRIBED'){
     await onlineChannel.track({nick:onlineNick,role,joined_at:new Date().toISOString()});
@@ -129,16 +137,20 @@ async function connectOnline(code,role){
     if(onlineSendTimer)clearInterval(onlineSendTimer);
     onlineSendTimer=setInterval(()=>{
      if(!onlineChannel||!running||!player)return;
-     if(onlineRole==='host')onlineChannel.send({type:'broadcast',event:'state',payload:{host:{x:player.x,y:player.y,angle:player.angle,nick:onlineNick,hp:player.hp},guest:remotePlayer,guestAmmo:remotePlayer?.ammo??12,guestReserve:remotePlayer?.reserve??60,bots,bullets,drops,kills,ammo,reserve}});
-     else onlineChannel.send({type:'broadcast',event:'player',payload:{x:player.x,y:player.y,angle:player.angle,nick:onlineNick,hp:player.hp,ammo,reserve}});
+     if(onlineRole==='host')onlineChannel.send({type:'broadcast',event:'state',payload:{host:{x:player.x,y:player.y,angle:player.angle,nick:onlineNick,hp:player.hp},guest:remotePlayer,bots,bullets,drops,kills,ammo,reserve}});
+     else onlineChannel.send({type:'broadcast',event:'player',payload:{x:player.x,y:player.y,angle:player.angle,nick:onlineNick,hp:player.hp,armor:player.armor,ammo,reserve}});
     },60);
    }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){lobbyStatus('Не удалось подключиться к онлайн-лобби. Попробуй снова.')}
   });
 }
 async function startOnlineMatch(){
  if(onlineRole!=='host'||!onlineChannel)return;
+ const players=Object.values(onlineChannel.presenceState()).flat();
+ if(players.length<2){lobbyStatus('Сначала дождись подключения друга.');return}
+ gameMode=document.getElementById('gameModeSelect').value;
+ mapSeed=Math.floor(Math.random()*2147483000)+1;
  lobbyStatus('Запускаем матч…');
- await onlineChannel.send({type:'broadcast',event:'match_start',payload:{started:true,by:onlineNick}});
+ await onlineChannel.send({type:'broadcast',event:'match_start',payload:{started:true,by:onlineNick,mode:gameMode,seed:mapSeed}});
  beginMatch();
 }
 function copyRoomCode(){if(onlineRoom)navigator.clipboard?.writeText(onlineRoom).then(()=>lobbyStatus('Код скопирован!')).catch(()=>lobbyStatus('Твой код: '+onlineRoom))}
@@ -166,9 +178,18 @@ let playerModel3=makeActor3(0xc8f169,'');let remoteModel3=makeActor3(0x65b9ff,''
 const resize3=()=>{const w=threeRoot.clientWidth||960;const h=w*600/960;renderer3.setSize(w,h,false);camera3.aspect=w/h;camera3.updateProjectionMatrix()};new ResizeObserver(resize3).observe(threeRoot);resize3();
 let audioCtx=null,soundEnabled=true;function initAudio(){if(!soundEnabled)return;try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume()}catch(e){}}function toggleSound(){soundEnabled=!soundEnabled;document.getElementById('soundBtn').textContent='ЗВУК: '+(soundEnabled?'ВКЛ':'ВЫКЛ');if(soundEnabled)initAudio()}function playSound(kind){if(!soundEnabled)return;initAudio();if(!audioCtx)return;const now=audioCtx.currentTime;const presets={shot:[190,0.055,'square',0.045],enemy:[115,0.09,'sawtooth',0.025],hit:[330,0.07,'triangle',0.045],death:[95,0.22,'sawtooth',0.055],hurt:[75,0.18,'square',0.06],pickup:[660,0.13,'sine',0.045],reload:[420,0.16,'sine',0.035],ready:[820,0.12,'sine',0.04]};const p=presets[kind]||presets.hit;try{const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=p[2];o.frequency.setValueAtTime(p[0],now);if(kind==='death'||kind==='hurt'||kind==='enemy')o.frequency.exponentialRampToValueAtTime(Math.max(35,p[0]*0.48),now+p[1]);g.gain.setValueAtTime(p[3],now);g.gain.exponentialRampToValueAtTime(0.001,now+p[1]);o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+p[1])}catch(e){}}let running=false,keys={},pickupClock=15,mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,reloadUntil=0,last=0,spawn=0;
 function showControls(){alert('WASD — движение (работает и в русской раскладке по расположению клавиш).\nМышь — прицеливание и стрельба.\nR — перезарядка.\nУничтожай ботов и собирай бонусы!')}
-function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel&&supabaseClient){supabaseClient.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;running=false;document.getElementById('game').style.display='none';document.getElementById('menu').style.display='block'}
-function beginMatch(){initAudio();document.getElementById('lobby').style.display='none';document.getElementById('menu').style.display='none';document.getElementById('game').style.display='block';document.getElementById('over').classList.remove('show');player={x:onlineRole==='guest'?540:onlineRole==='host'?420:480,y:300,hp:100,armor:50,angle:0,hit:0};bots=[];bullets=[];drops=[];kills=0;ammo=12;reserve=60;reloading=false;pickupClock=15;for(let i=0;i<5;i++)spawnBot();running=true;last=performance.now();updateHud();requestAnimationFrame(loop)}
-function startGame(){onlineRole='solo';onlineRoom=null;remotePlayer=null;beginMatch()}
+function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel&&supabaseClient){supabaseClient.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;worldSnapshot=null;running=false;document.exitPointerLock?.();document.getElementById('game').style.display='none';document.getElementById('lobby').style.display='none';document.getElementById('menu').style.display='block'}
+function beginMatch(){
+ initAudio();document.exitPointerLock?.();document.getElementById('lobby').style.display='none';document.getElementById('menu').style.display='none';document.getElementById('game').style.display='block';document.getElementById('over').classList.remove('show');
+ generateMap(mapSeed||1);
+ const duel=gameMode==='duel';
+ const sx=duel?(onlineRole==='guest'?790:170):(onlineRole==='guest'?520:440);
+ player={x:onlineRole==='solo'?480:sx,y:300,hp:100,armor:50,angle:duel?(onlineRole==='guest'?Math.PI:0):0,hit:0};
+ bots=[];bullets=[];drops=[];kills=0;ammo=12;reserve=60;reloading=false;pickupClock=15;
+ if(!duel)for(let i=0;i<5;i++)spawnBot();
+ running=true;last=performance.now();updateHud();renderer3.domElement.requestPointerLock?.();requestAnimationFrame(loop)
+}
+function startGame(){onlineRole='solo';onlineRoom=null;remotePlayer=null;gameMode='solo';mapSeed=Math.floor(Math.random()*2147483000)+1;beginMatch()}
 function restartMatch(){if(onlineRoom)beginMatch();else startGame()}
 function spawnBot(){const radius=15;let spot=null;for(let attempt=0;attempt<180;attempt++){let x=24+Math.random()*912,y=24+Math.random()*552;if(circleHitsWall(x,y,radius+3))continue;if(player&&Math.hypot(x-player.x,y-player.y)<105)continue;if(bots.some(b=>Math.hypot(x-b.x,y-b.y)<48))continue;spot={x,y};break}if(!spot){for(let y=30;y<570&&!spot;y+=28)for(let x=30;x<930&&!spot;x+=28){if(circleHitsWall(x,y,radius+3))continue;if(player&&Math.hypot(x-player.x,y-player.y)<90)continue;if(bots.some(b=>Math.hypot(x-b.x,y-b.y)<42))continue;spot={x,y}}}if(spot)bots.push({x:spot.x,y:spot.y,hp:55,speed:48+Math.random()*22,fire:Math.random()*1.5,hit:0})}
 function spawnMapPickup(type){let spot=null;for(let i=0;i<240;i++){const x=28+Math.random()*904,y=28+Math.random()*544;if(circleHitsWall(x,y,15))continue;if(drops.some(d=>Math.hypot(x-d.x,y-d.y)<35))continue;if(player&&Math.hypot(x-player.x,y-player.y)<65)continue;spot={x,y};break}if(spot)drops.push({x:spot.x,y:spot.y,type,mapSpawn:true})}
@@ -176,7 +197,25 @@ function updateHud(){document.getElementById('hp').textContent=Math.max(0,Math.c
 function reload(){if(!running||reloading||ammo>=12||reserve<=0)return;reloading=true;reloadUntil=performance.now()+1000;playSound('reload');updateHud()}
 function shoot(){if(!running||ammo<=0||reloading)return;ammo--;playSound('shot');let a=player.angle+(Math.random()-.5)*.045;let shot={x:player.x+Math.cos(a)*20,y:player.y+Math.sin(a)*20,vx:Math.cos(a)*640,vy:Math.sin(a)*640,life:.8,from:'p'};if(onlineRole==='guest'){if(onlineChannel)onlineChannel.send({type:'broadcast',event:'shot',payload:{x:shot.x,y:shot.y,vx:shot.vx,vy:shot.vy}})}else bullets.push(shot);updateHud();if(ammo===0)reload()}
 function loop(t){if(!running)return;let dt=Math.min((t-last)/1000,.04);last=t;step(dt);draw();requestAnimationFrame(loop)}
-const walls=[{x:130,y:100,w:130,h:80},{x:690,y:420,w:140,h:75},{x:380,y:60,w:90,h:55},{x:390,y:480,w:100,h:60}];
+let walls=[];
+function seededRandom(seed){let state=seed>>>0;return()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+function generateMap(seed){
+ mapSeed=seed>>>0||1;const rand=seededRandom(mapSeed);walls=[];wallsBuilt3=false;
+ for(const mesh of wallMeshes3)scene3.remove(mesh);wallMeshes3.length=0;
+ const count=5+Math.floor(rand()*6);
+ const safeSpawns=gameMode==='duel'?[{x:170,y:300},{x:790,y:300}]:[{x:440,y:300},{x:520,y:300},{x:480,y:300}];
+ for(let i=0;i<count;i++){
+  let place=null;
+  for(let tries=0;tries<160&&!place;tries++){
+   const w=55+Math.floor(rand()*75),h=45+Math.floor(rand()*70);
+   const x=75+rand()*(810-w),y=55+rand()*(490-h);
+   if(safeSpawns.some(p=>Math.hypot((x+w/2)-p.x,(y+h/2)-p.y)<115))continue;
+   if(walls.some(q=>x<q.x+q.w+28&&x+w+28>q.x&&y<q.y+q.h+28&&y+h+28>q.y))continue;
+   place={x,y,w,h,height3d:42+Math.floor(rand()*38),kind:Math.floor(rand()*3)}
+  }
+  if(place)walls.push(place)
+ }
+}
 function circleHitsWall(x,y,r){return walls.some(w=>{let px=Math.max(w.x,Math.min(x,w.x+w.w)),py=Math.max(w.y,Math.min(y,w.y+w.h));return (x-px)**2+(y-py)**2<r*r})}
 function moveActor(actor,dx,dy,r){let nx=Math.max(r,Math.min(960-r,actor.x+dx));if(!circleHitsWall(nx,actor.y,r))actor.x=nx;let ny=Math.max(r,Math.min(600-r,actor.y+dy));if(!circleHitsWall(actor.x,ny,r))actor.y=ny}
 function step(dt){if(reloading&&performance.now()>=reloadUntil){const loaded=Math.min(12-ammo,reserve);ammo+=loaded;reserve-=loaded;reloading=false;reloadUntil=0;playSound('ready');updateHud()}if(ammo<=0&&!reloading&&reserve>0)reload();if(onlineRole!=='guest'){pickupClock-=dt;if(pickupClock<=0){spawnMapPickup('hp');spawnMapPickup('armor');pickupClock=15}}if(onlineRole==='guest'&&worldSnapshot){bots=worldSnapshot.bots||[];bullets=worldSnapshot.bullets||[];drops=worldSnapshot.drops||[];kills=worldSnapshot.kills||0;ammo=worldSnapshot.guestAmmo??ammo;reserve=worldSnapshot.guestReserve??reserve;let dxg=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dyg=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),lg=Math.hypot(dxg,dyg)||1;moveActor(player,dxg/lg*190*dt,dyg/lg*190*dt,13);player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);player.hp=Math.min(100,player.hp+dt);updateHud();return}let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),len=Math.hypot(dx,dy)||1;moveActor(player,dx/len*190*dt,dy/len*190*dt,13);player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);
