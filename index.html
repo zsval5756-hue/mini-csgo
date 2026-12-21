@@ -56,7 +56,7 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
   <h3 style="margin:22px 0 6px">ИГРОКИ В КОМНАТЕ</h3>
   <ul id="lobbyPlayers"><li>Подключаемся...</li></ul>
   <p id="lobbyStatus" style="color:var(--muted)">Ожидание второго игрока…</p>
-  <button id="startMatchBtn" class="primary" style="width:100%;display:none;margin-top:12px" onclick="startOnlineMatch()">▶ НАЧАТЬ ИГРУ</button>
+  <button id="startMatchBtn" class="primary" style="width:100%;display:none;margin-top:12px" onclick="handleLobbyStart()">▶ НАЧАТЬ ИГРУ</button>
   <button onclick="leaveLobby()" style="width:100%;margin-top:9px">← ВЫЙТИ ИЗ ЛОББИ</button>
 </section>
 <section id="game">
@@ -88,7 +88,7 @@ function updateLobbyPlayers(){
  lobbyStatus(count>=2?'Оба игрока в комнате. Создатель может начинать.':'Ожидание друга…');
  document.getElementById('modePanel').style.display=onlineRole==='host'?'block':'none';
  document.getElementById('gameModeSelect').disabled=onlineRole!=='host';
- document.getElementById('startMatchBtn').style.display=onlineRole==='host'&&count>=2?'block':'none';
+ const startBtn=document.getElementById('startMatchBtn');startBtn.style.display=count>=2?'block':'none';startBtn.textContent=onlineRole==='host'?'▶ НАЧАТЬ ИГРУ':'◀ ПОПРОСИТЬ СОЗДАТЕЛЯ НАЧАТЬ';
 }
 function openOnline(){document.getElementById('onlinePanel').style.display='block';document.getElementById('onlineStatus').textContent='Создай лобби и отправь другу код.'}
 function closeOnline(){document.getElementById('onlinePanel').style.display='none'}
@@ -118,6 +118,7 @@ async function connectOnline(code,role){
  document.getElementById('game').style.display='none';document.getElementById('lobby').style.display='block';
  document.getElementById('lobbyCode').textContent=code;
  document.getElementById('startMatchBtn').style.display='none';
+ document.getElementById('startMatchBtn').disabled=false;
  document.getElementById('modePanel').style.display=role==='host'?'block':'none';
  document.getElementById('lobbyPlayers').innerHTML='<li>Подключаемся к лобби…</li>';
  lobbyStatus('Подключение к комнате…');
@@ -126,6 +127,7 @@ async function connectOnline(code,role){
  onlineChannel
   .on('presence',{event:'sync'},updateLobbyPlayers)
     .on('broadcast',{event:'match_start'},({payload})=>{if(!running){gameMode=payload?.mode||'coop';mapSeed=Number(payload?.seed)||1;beginMatch()}})
+  .on('broadcast',{event:'start_request'},()=>{if(onlineRole==='host')startOnlineMatch()})
   .on('broadcast',{event:'match_end'},({payload})=>{if(onlineRole==='guest'&&running)endRound(!payload?.hostWon)})
   .on('broadcast',{event:'state'},({payload})=>{if(onlineRole==='guest'){worldSnapshot=payload;remotePlayer=payload.host||null}})
    .on('broadcast',{event:'player'},({payload})=>{if(onlineRole==='host'){const prev=remotePlayer||{};remotePlayer={...payload,hp:prev.hp??payload.hp??100,armor:prev.armor??payload.armor??50}}})
@@ -153,6 +155,20 @@ function startOnlineMatch(){
  lobbyStatus('Запускаем матч…');
  onlineChannel.send({type:'broadcast',event:'match_start',payload:{started:true,by:onlineNick,mode:gameMode,seed:mapSeed}});
  beginMatch();
+}
+async function handleLobbyStart(){
+ if(!onlineChannel)return;
+ if(onlineRole==='host'){startOnlineMatch();return}
+ const btn=document.getElementById('startMatchBtn');
+ btn.disabled=true;btn.textContent='ЗАПРОС ОТПРАВЛЕН';
+ lobbyStatus('Запрос отправлен создателю. Он запускает матч…');
+ try{
+  const status=await onlineChannel.send({type:'broadcast',event:'start_request',payload:{by:onlineNick}});
+  if(status!=='ok'){btn.disabled=false;btn.textContent='◀ ПОПРОСИТЬ СОЗДАТЕЛЯ НАЧАТЬ';lobbyStatus('Не удалось отправить запрос. Попробуй ещё раз.')}
+ }catch(e){
+  btn.disabled=false;btn.textContent='◀ ПОПРОСИТЬ СОЗДАТЕЛЯ НАЧАТЬ';
+  lobbyStatus('Ошибка отправки запроса. Проверь соединение и попробуй снова.');
+ }
 }
 function copyRoomCode(){if(onlineRoom)navigator.clipboard?.writeText(onlineRoom).then(()=>lobbyStatus('Код скопирован!')).catch(()=>lobbyStatus('Твой код: '+onlineRoom))}
 async function leaveLobby(){
@@ -304,6 +320,7 @@ renderer3.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 window.startGame = startGame;
 window.restartMatch = restartMatch;
 window.startOnlineMatch = startOnlineMatch;
+window.handleLobbyStart = handleLobbyStart;
 window.leaveLobby = leaveLobby;
 window.copyRoomCode = copyRoomCode;
 window.openOnline = openOnline;
