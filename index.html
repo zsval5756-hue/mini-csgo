@@ -28,7 +28,7 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 <label style="display:block;color:#91a0ad;margin-bottom:6px">Твой ник</label>
 <input id="nick" maxlength="20" placeholder="Например, SVAL" style="width:100%;padding:12px;border-radius:8px;border:1px solid #344858;background:#091119;color:white;margin-bottom:10px">
 <button class="primary" style="width:100%;margin-bottom:8px" onclick="createOnlineRoom()">＋ СОЗДАТЬ КОМНАТУ</button>
-<div style="display:flex;gap:8px"><input id="roomCode" maxlength="6" placeholder="КОД КОМНАТЫ" style="min-width:0;flex:1;padding:12px;border-radius:8px;border:1px solid #344858;background:#091119;color:white;text-transform:uppercase"><button onclick="joinOnlineRoom()">ВОЙТИ</button></div>
+<div style="display:flex;gap:8px"><input id="roomCode" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="КОД ИЗ 4 ЦИФР" style="min-width:0;flex:1;padding:12px;border-radius:8px;border:1px solid #344858;background:#091119;color:white;text-transform:uppercase"><button onclick="joinOnlineRoom()">ВОЙТИ</button></div>
 <p id="onlineStatus" style="color:#91a0ad;font-size:13px;margin:12px 0 0">Создай комнату и отправь другу её код.</p>
 <button onclick="closeOnline()" style="margin-top:12px">← НАЗАД</button>
 </div>
@@ -46,17 +46,22 @@ const supabase = window.supabase.createClient('https://gyviuqdluzrkhshiaikv.supa
 let onlineChannel=null, onlineRoom=null, onlineNick='Игрок', remotePlayer=null, onlineSendTimer=null;
 function openOnline(){document.getElementById('onlinePanel').style.display='block';document.getElementById('onlineStatus').textContent='Создай комнату и отправь другу её код.'}
 function closeOnline(){document.getElementById('onlinePanel').style.display='none'}
-function roomCode(){return Math.random().toString(36).slice(2,8).toUpperCase()}
+function roomCode(){return String(Math.floor(1+Math.random()*9999)).padStart(4,'0')}
 async function createOnlineRoom(){
  onlineNick=(document.getElementById('nick').value.trim()||'Игрок').slice(0,20);
- const code=roomCode();const {error}=await supabase.from('game_rooms').insert({code,host_name:onlineNick});
- if(error){document.getElementById('onlineStatus').textContent='Не удалось создать комнату: '+error.message;return}
+ let code='',error=null;
+ for(let attempt=0;attempt<8;attempt++){
+  code=roomCode();const result=await supabase.from('game_rooms').insert({code,host_name:onlineNick});error=result.error;
+  if(!error)break;
+  if(error.code!=='23505')break;
+ }
+ if(error){document.getElementById('onlineStatus').textContent='Не удалось создать комнату. Попробуй ещё раз.';return}
  document.getElementById('roomCode').value=code;await connectOnline(code);
 }
 async function joinOnlineRoom(){
  onlineNick=(document.getElementById('nick').value.trim()||'Игрок').slice(0,20);
  const code=document.getElementById('roomCode').value.trim().toUpperCase();
- if(!/^[A-Z0-9]{6}$/.test(code)){document.getElementById('onlineStatus').textContent='Введи шестизначный код комнаты.';return}
+ if(!/^[0-9]{4}$/.test(code)){document.getElementById('onlineStatus').textContent='Введи код из четырёх цифр (0001–9999).';return}
  const {data,error}=await supabase.from('game_rooms').select('code').eq('code',code).gt('expires_at',new Date().toISOString()).maybeSingle();
  if(error||!data){document.getElementById('onlineStatus').textContent='Комната не найдена или срок её действия истёк.';return}
  await connectOnline(code);
@@ -71,7 +76,7 @@ async function connectOnline(code){
   onlineSendTimer=setInterval(()=>{if(running&&player)onlineChannel.send({type:'broadcast',event:'state',payload:{x:player.x,y:player.y,angle:player.angle,nick:onlineNick,hp:player.hp}})},60);
  }});
 }
-document.getElementById('arena'),ctx=c.getContext('2d');let running=false,keys={},mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,last=0,spawn=0;
+const c=document.getElementById('arena'),ctx=c.getContext('2d');let running=false,keys={},mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,last=0,spawn=0;
 function showControls(){alert('WASD — движение (работает и в русской раскладке по расположению клавиш).\nМышь — прицеливание и стрельба.\nR — перезарядка.\nУничтожай ботов и собирай бонусы!')}
 function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel){supabase.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;running=false;document.getElementById('game').style.display='none';document.getElementById('menu').style.display='block'}
 function startGame(){document.getElementById('menu').style.display='none';document.getElementById('game').style.display='block';document.getElementById('over').classList.remove('show');player={x:480,y:300,hp:100,armor:50,angle:0,hit:0};bots=[];bullets=[];drops=[];kills=0;ammo=12;reserve=60;reloading=false;for(let i=0;i<5;i++)spawnBot();running=true;last=performance.now();updateHud();requestAnimationFrame(loop)}
