@@ -42,7 +42,7 @@ button{font:700 14px inherit;cursor:pointer;border:1px solid var(--line);border-
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const supabase = window.supabase?.createClient ? window.supabase.createClient('https://gyviuqdluzrkhshiaikv.supabase.co','sb_publishable_GRilg2Je-ipo8lO-wWfaag_tFBpgM11') : null;
+const supabaseClient = window.supabase?.createClient ? window.supabaseClient.createClient('https://gyviuqdluzrkhshiaikv.supabaseClient.co','sb_publishable_GRilg2Je-ipo8lO-wWfaag_tFBpgM11') : null;
 let onlineChannel=null, onlineRoom=null, onlineNick='Игрок', remotePlayer=null, onlineSendTimer=null;
 function openOnline(){document.getElementById('onlinePanel').style.display='block';document.getElementById('onlineStatus').textContent='Создай комнату и отправь другу её код.'}
 function closeOnline(){document.getElementById('onlinePanel').style.display='none'}
@@ -52,7 +52,7 @@ async function createOnlineRoom(){
  onlineNick=(document.getElementById('nick').value.trim()||'Игрок').slice(0,20);
  let code='',error=null;
  for(let attempt=0;attempt<8;attempt++){
-  code=roomCode();const result=await supabase.from('game_rooms').insert({code,host_name:onlineNick});error=result.error;
+  code=roomCode();const result=await supabaseClient.from('game_rooms').insert({code,host_name:onlineNick});error=result.error;
   if(!error)break;
   if(error.code!=='23505')break;
  }
@@ -64,13 +64,13 @@ async function joinOnlineRoom(){
  onlineNick=(document.getElementById('nick').value.trim()||'Игрок').slice(0,20);
  const code=document.getElementById('roomCode').value.trim().toUpperCase();
  if(!/^[0-9]{4}$/.test(code)){document.getElementById('onlineStatus').textContent='Введи код из четырёх цифр (0001–9999).';return}
- const {data,error}=await supabase.from('game_rooms').select('code').eq('code',code).gt('expires_at',new Date().toISOString()).maybeSingle();
+ const {data,error}=await supabaseClient.from('game_rooms').select('code').eq('code',code).gt('expires_at',new Date().toISOString()).maybeSingle();
  if(error||!data){document.getElementById('onlineStatus').textContent='Комната не найдена или срок её действия истёк.';return}
  await connectOnline(code);
 }
 async function connectOnline(code){
  onlineRoom=code;remotePlayer=null;closeOnline();startGame();
- onlineChannel=supabase.channel('mini-csgo:'+code,{config:{broadcast:{self:false}}});
+ onlineChannel=supabaseClient.channel('mini-csgo:'+code,{config:{broadcast:{self:false}}});
  onlineChannel.on('broadcast',{event:'state'},({payload})=>{remotePlayer=payload});
  onlineChannel.on('broadcast',{event:'shot'},({payload})=>{bullets.push({x:payload.x,y:payload.y,vx:payload.vx,vy:payload.vy,life:1.2,from:'b'})});
  onlineChannel.subscribe(status=>{if(status==='SUBSCRIBED'){
@@ -80,7 +80,7 @@ async function connectOnline(code){
 }
 const c=document.getElementById('arena'),ctx=c.getContext('2d');let running=false,keys={},mouse={x:480,y:300,down:false},player,bots=[],bullets=[],drops=[],kills=0,ammo=12,reserve=60,reloading=false,last=0,spawn=0;
 function showControls(){alert('WASD — движение (работает и в русской раскладке по расположению клавиш).\nМышь — прицеливание и стрельба.\nR — перезарядка.\nУничтожай ботов и собирай бонусы!')}
-function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel&&supabase){supabase.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;running=false;document.getElementById('game').style.display='none';document.getElementById('menu').style.display='block'}
+function toMenu(){if(onlineSendTimer)clearInterval(onlineSendTimer);onlineSendTimer=null;if(onlineChannel&&supabase){supabaseClient.removeChannel(onlineChannel);onlineChannel=null}onlineRoom=null;remotePlayer=null;running=false;document.getElementById('game').style.display='none';document.getElementById('menu').style.display='block'}
 function startGame(){document.getElementById('menu').style.display='none';document.getElementById('game').style.display='block';document.getElementById('over').classList.remove('show');player={x:480,y:300,hp:100,armor:50,angle:0,hit:0};bots=[];bullets=[];drops=[];kills=0;ammo=12;reserve=60;reloading=false;for(let i=0;i<5;i++)spawnBot();running=true;last=performance.now();updateHud();requestAnimationFrame(loop)}
 function spawnBot(){let a=Math.random()*Math.PI*2,r=260+Math.random()*70;bots.push({x:480+Math.cos(a)*r,y:300+Math.sin(a)*r,hp:55,speed:48+Math.random()*22,fire:Math.random()*1.5,hit:0})}
 function updateHud(){document.getElementById('hp').textContent=Math.max(0,Math.ceil(player.hp));document.getElementById('armor').textContent=Math.ceil(player.armor);document.getElementById('ammo').textContent=ammo+' / '+reserve;document.getElementById('kills').textContent=kills}
@@ -110,5 +110,8 @@ window.closeOnline = closeOnline;
 window.showControls = showControls;
 window.createOnlineRoom = createOnlineRoom;
 window.joinOnlineRoom = joinOnlineRoom;
+document.getElementById('soloBtn').addEventListener('click', startGame);
+document.getElementById('onlineBtn').addEventListener('click', openOnline);
+document.getElementById('controlsBtn').addEventListener('click', showControls);
 
 </script></body></html>
